@@ -1,0 +1,53 @@
+services:
+  # Next.js Frontend
+  web:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.web
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8080
+    depends_on:
+      - api
+    develop:
+      watch:
+        - action: sync
+          path: ../apps/web/src
+          target: /app/src
+
+  # Go API Backend
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.api
+    ports:
+      - "8080:8080"
+    environment:
+      - DATABASE_URL=postgres://opscribe:opscribe@db:5432/opscribe?sslmode=disable
+      - JWT_SECRET=${JWT_SECRET:-change-me-in-production}
+      - CORS_ORIGINS=http://localhost:3000
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # PostgreSQL with pgvector
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      - POSTGRES_USER=opscribe
+      - POSTGRES_PASSWORD=opscribe
+      - POSTGRES_DB=opscribe
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../apps/api/migrations:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opscribe"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:

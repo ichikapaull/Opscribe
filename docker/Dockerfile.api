@@ -1,0 +1,33 @@
+# Build stage
+FROM golang:1.22-alpine AS builder
+
+WORKDIR /build
+
+# Copy go mod files
+COPY apps/api/go.mod apps/api/go.sum ./
+
+# Download dependencies
+RUN go mod download
+
+# Copy source code
+COPY apps/api/ .
+
+# Build binary
+RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o opscribe-api ./cmd/server
+
+# Runtime stage
+FROM alpine:3.19
+
+WORKDIR /app
+
+# Add certificates for HTTPS calls
+RUN apk --no-cache add ca-certificates
+
+# Copy binary from builder
+COPY --from=builder /build/opscribe-api .
+
+# Expose port
+EXPOSE 8080
+
+# Run
+CMD ["./opscribe-api"]
